@@ -1,5 +1,17 @@
-/assets
+/assets/*
+!/assets/icon.png
 /build
 /playground
 /.idea
 /glance*.yml
+
+# Nimi / Node / Electron build artifacts
+node_modules/
+dist/
+dist-electron/
+dist-electron-package/
+**/.vite/
+.nimi/local/
+*.nimiapp
+*.exe
+coverage/

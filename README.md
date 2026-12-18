@@ -450,3 +450,13 @@ docker push owner/glance:latest
 ## Thank you
 
 To all the people who were generous enough to [sponsor](https://github.com/sponsors/glanceapp) the project and to everyone who has contributed in any way, be it PRs, submitting issues, helping others in the discussions or Discord server, creating guides and tools or just mentioning Glance on social media. Your support is greatly appreciated and helps keep the project going.
+
+
+---
+
+## Nimi Desktop Adaptation
+
+This repository (`nimi` branch) adapts upstream [glanceapp/glance](https://github.com/glanceapp/glance) (AGPL-3.0, baseline commit `15191dab615f29371f298e1c6bcf51e8c9395e76`) as a `native` Nimi App (`io.github.nimiplatform.glance`):
+
+- Runs the single-binary Go Glance engine locally on an ephemeral loopback port inside the Nimi-assigned Electron profile (`glance/glance.yml`).
+- Preserves Glance's distraction-free dashboard UI and theme system untouched while adding an on-demand Nimi AI **Daily Briefing & YAML Widget Architect** drawer (`slot_id: briefing`, `text.generate`).

@@ -1,0 +1,490 @@
+:root {
+  --glance-bg: #151519;
+  --glance-widget-bg: #19191f;
+  --glance-border: #272730;
+  --glance-primary: #d8b76e;
+  --glance-text-highlight: #d8d8e0;
+  --glance-text-paragraph: #b8b8c4;
+  --glance-text-base: #9595a3;
+  --glance-text-subdue: #676775;
+  --glance-separator: #25252e;
+  --glance-radius: 6px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--glance-bg);
+  color: var(--glance-text-highlight);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.glance-shell-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--glance-bg);
+}
+
+.glance-viewport {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: var(--glance-bg);
+}
+
+.glance-boot-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--glance-bg);
+  color: var(--glance-text-base);
+  font-size: 13px;
+  transition: opacity 180ms ease;
+}
+
+.glance-boot-overlay.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.glance-boot-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--glance-border);
+  border-top-color: var(--glance-primary);
+  animation: glance-spin 0.8s linear infinite;
+}
+
+@keyframes glance-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Subtle native-styled trigger button (zero badges, zero nagging) */
+.glance-ai-trigger {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--glance-border);
+  background: var(--glance-widget-bg);
+  color: var(--glance-text-highlight);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  transition: border-color 140ms ease, transform 140ms ease, background-color 140ms ease;
+}
+
+.glance-ai-trigger:hover {
+  border-color: var(--glance-primary);
+  transform: translateY(-1px);
+}
+
+.glance-ai-trigger:focus-visible {
+  outline: 2px solid var(--glance-primary);
+  outline-offset: 2px;
+}
+
+.glance-ai-trigger-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--glance-primary);
+  flex-shrink: 0;
+}
+
+/* Slide-over drawer */
+.glance-ai-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.glance-ai-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.glance-ai-drawer {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 60;
+  width: min(490px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid var(--glance-border);
+  background: var(--glance-widget-bg);
+  color: var(--glance-text-highlight);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
+  transform: translateX(calc(100% + 20px));
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  overflow: hidden;
+}
+
+.glance-ai-drawer.is-open {
+  transform: translateX(0);
+}
+
+.glance-ai-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--glance-separator);
+  background: var(--glance-bg);
+}
+
+.glance-ai-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.glance-ai-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--glance-text-highlight);
+  white-space: nowrap;
+}
+
+.glance-ai-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--glance-radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--glance-text-base);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.glance-ai-close:hover {
+  border-color: var(--glance-border);
+  color: var(--glance-text-highlight);
+}
+
+.glance-ai-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--glance-separator);
+}
+
+.glance-ai-tab {
+  height: 32px;
+  border-radius: var(--glance-radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--glance-text-base);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.glance-ai-tab:hover {
+  color: var(--glance-text-highlight);
+}
+
+.glance-ai-tab.is-active {
+  background: var(--glance-bg);
+  border-color: var(--glance-border);
+  color: var(--glance-text-highlight);
+}
+
+.glance-ai-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  overflow-y: auto;
+}
+
+.glance-ai-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.glance-ai-textarea {
+  width: 100%;
+  min-height: 62px;
+  max-height: 120px;
+  resize: vertical;
+  padding: 9px 11px;
+  border-radius: var(--glance-radius);
+  border: 1px solid var(--glance-border);
+  background: var(--glance-bg);
+  color: var(--glance-text-highlight);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.glance-ai-textarea:focus {
+  outline: none;
+  border-color: var(--glance-primary);
+}
+
+.glance-ai-textarea::placeholder {
+  color: var(--glance-text-subdue);
+}
+
+.glance-ai-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glance-ai-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--glance-border);
+  background: var(--glance-bg);
+  color: var(--glance-text-base);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.glance-ai-chip:hover {
+  border-color: var(--glance-primary);
+  color: var(--glance-text-highlight);
+}
+
+.glance-ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.glance-btn {
+  height: 33px;
+  padding: 0 13px;
+  border-radius: var(--glance-radius);
+  border: 1px solid var(--glance-border);
+  background: var(--glance-bg);
+  color: var(--glance-text-highlight);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 120ms ease, opacity 120ms ease;
+}
+
+.glance-btn:hover:not(:disabled) {
+  border-color: var(--glance-primary);
+}
+
+.glance-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.glance-btn-primary {
+  border-color: var(--glance-primary);
+  background: var(--glance-primary);
+  color: #141418;
+  font-weight: 600;
+}
+
+:root[data-scheme='light'] .glance-btn-primary {
+  color: #ffffff;
+}
+
+.glance-btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.glance-btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--glance-text-base);
+  padding: 0 8px;
+}
+
+.glance-btn-ghost:hover:not(:disabled) {
+  color: var(--glance-text-highlight);
+  border-color: var(--glance-border);
+}
+
+.glance-ai-output {
+  flex: 1;
+  min-height: 110px;
+  padding: 12px 13px;
+  border-radius: var(--glance-radius);
+  border: 1px solid var(--glance-border);
+  background: var(--glance-bg);
+  color: var(--glance-text-paragraph);
+  font-size: 13px;
+  line-height: 1.58;
+  overflow-y: auto;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.glance-ai-output.is-compact {
+  flex: 0 0 auto;
+  min-height: 54px;
+  max-height: 120px;
+}
+
+.glance-ai-output-empty {
+  color: var(--glance-text-subdue);
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.glance-ai-output h3,
+.glance-ai-output h4 {
+  margin: 10px 0 5px;
+  color: var(--glance-text-highlight);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.glance-ai-output h3:first-child,
+.glance-ai-output h4:first-child {
+  margin-top: 0;
+}
+
+.glance-ai-output p {
+  margin: 0 0 8px;
+}
+
+.glance-ai-output ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.glance-ai-output li {
+  margin: 3px 0;
+}
+
+.glance-ai-output pre {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--glance-widget-bg);
+  border: 1px solid var(--glance-separator);
+  overflow-x: auto;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.glance-yaml-section {
+  flex: 1;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.glance-yaml-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.glance-yaml-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--glance-text-base);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.glance-yaml-editor {
+  flex: 1;
+  min-height: 200px;
+  width: 100%;
+  resize: none;
+  padding: 10px 12px;
+  border-radius: var(--glance-radius);
+  border: 1px solid var(--glance-border);
+  background: var(--glance-bg);
+  color: var(--glance-text-highlight);
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+.glance-yaml-editor:focus {
+  outline: none;
+  border-color: var(--glance-primary);
+}
+
+.glance-status-line {
+  font-size: 12px;
+  color: var(--glance-text-base);
+  min-height: 18px;
+}
+
+.glance-status-line.is-error {
+  color: #e57373;
+}
+
+.glance-status-line.is-success {
+  color: var(--glance-primary);
+}
+
+.glance-yaml-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.glance-yaml-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.is-hidden {
+  display: none !important;
+}

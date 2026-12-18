@@ -1,0 +1,78 @@
+schema_version: 2
+manifest_role: submitted-input
+profile: standalone
+app_id: io.github.nimiplatform.glance
+public_slug: glance
+carriers:
+  - native
+surface_tone: auto
+access_mode: guest-preview
+locales:
+  en:
+    display_name: Glance
+    summary: Fast, distraction-free personal life dashboard powered by an embedded single-binary Go server, with on-demand Nimi AI Daily Briefings and a YAML Widget Architect.
+  zh:
+    display_name: Glance 个人仪表盘
+    summary: 轻量高效的个人聚合仪表盘，内置纯 Go 单文件服务引擎，支持按需生成 Nimi AI 每日简报与自然语言 YAML 小组件配置。
+app_access:
+  - runtime.consume
+ai_slots:
+  - slot_id: briefing
+    capability_contract: text.generate
+    label: AI Daily Briefing & Config Architect
+    description: Synthesizes a concise daily executive briefing from visible Glance dashboard widgets and generates validated glance.yml widget configurations from natural language.
+    required: true
+storage_policy:
+  kind: app-owned-os-storage
+  os_storage_disclosure:
+    - path_pattern: Electron userData within the Nimi host profile (glance/glance.yml)
+      purpose: Local Glance dashboard configuration, backup snapshot (glance.yml.bak), and optional custom widget assets
+      expected_size_band: A few KB to a few MB depending on configuration and optional custom assets
+    - path_pattern: Electron userData within the Nimi host profile (Local Storage & session cookies)
+      purpose: Local To-do widget tasks and selected Glance color theme preference
+      expected_size_band: Under 1 MB
+local_development:
+  electron:
+    renderer_origin: http://127.0.0.1:4427
+    host_source_directory: src-electron
+build:
+  output_dir: dist/renderer
+  build_command: pnpm run build:electron:production
+  test_command: pnpm run test:app
+  targets:
+    windows-x86_64:
+      payload_path: dist-electron-package/glance-nimi-shell-win32-x64
+      runtime_entry: payload/glance-nimi-shell.exe
+      build_command: pnpm run build:electron:production
+    macos-aarch64:
+      payload_path: dist-electron-package/glance-nimi-shell-darwin-arm64
+      runtime_entry: payload/glance-nimi-shell.app/Contents/MacOS/glance-nimi-shell
+      build_command: pnpm run build:electron:production
+safety_profile:
+  intended_audience: general
+  content_descriptors: []
+  ai:
+    direct_interaction: true
+    interaction_notice: present
+    risk_features: []
+    subject_notice: not-applicable
+    outputs:
+      - modality: text
+        exposure: in-app-only
+        publication_control: not-applicable
+        in_product_notice: present
+        export_visible_marking: not-applicable
+        machine_readable_marking: absent
+  data_practices:
+    publisher_direct_external_network: true
+    telemetry: []
+    third_party_account: none
+    user_content_sharing: none
+    commercial_features: []
+    sensitive_data_categories: []
+  high_impact_decision_uses: []
+metadata:
+  icon: assets/icon.png
+  author: svilenmarkov and Glance contributors; Nimi adaptation contributors
+  homepage_url: https://github.com/nimiplatform/glance
+  support_url: https://github.com/nimiplatform/glance/issues

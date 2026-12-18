@@ -1,0 +1,55 @@
+{
+  "name": "glance-nimi",
+  "version": "0.8.8",
+  "private": true,
+  "type": "module",
+  "description": "Self-hosted personal life dashboard powered by single-binary Go and on-demand Nimi AI Daily Briefing & YAML Widget Architect",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nimiplatform/glance.git"
+  },
+  "author": "svilenmarkov and Glance contributors; Nimi adaptation contributors",
+  "license": "AGPL-3.0-only",
+  "bugs": {
+    "url": "https://github.com/nimiplatform/glance/issues"
+  },
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24.24.0 <25.0.0"
+  },
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "nimi-app dev --shell electron",
+    "dev:shell": "nimi-app dev",
+    "dev:electron": "nimi-app dev --shell electron",
+    "dev:renderer": "node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4427 --strictPort",
+    "build": "node node_modules/vite/bin/vite.js build",
+    "build:backend": "node scripts/build-go-backend.mjs",
+    "build:electron": "node node_modules/typescript/bin/tsc -p tsconfig.electron.json && node scripts/bundle-electron-preload.mjs && node scripts/build-go-backend.mjs",
+    "build:electron:production": "node scripts/clean-electron-production.mjs && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.electron.json && node scripts/bundle-electron-preload.mjs && node scripts/build-go-backend.mjs && node scripts/package-electron-production.mjs",
+    "test:app": "vitest run",
+    "check": "nimi-app check",
+    "sync": "nimi-app sync",
+    "pack": "nimi-app pack",
+    "postinstall": "install-electron --no"
+  },
+  "dependencies": {
+    "@nimiplatform/app-shell": "^0.26.0",
+    "@nimiplatform/kit": "^0.26.0",
+    "@nimiplatform/sdk": "^0.26.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.0",
+    "@nimiplatform/app-tools": "^0.17.0",
+    "@nimiplatform/nimi-coding": "0.7.1",
+    "@types/node": "^24.19.2",
+    "electron": "45.7.0",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^17.4.4",
+    "pngjs": "^7.0.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vitest": "5.0.5"
+  }
+}

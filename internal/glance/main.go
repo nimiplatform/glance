@@ -91,6 +91,10 @@ func Main() int {
 }
 
 func serveApp(configPath string) error {
+	if isNimiCompanionMode() {
+		return serveAppNimiCompanion(configPath)
+	}
+
 	// TODO: refactor if this gets any more complex, the current implementation is
 	// difficult to reason about due to all of the callbacks and simultaneous operations,
 	// use a single goroutine and a channel to initiate synchronous changes to the server
