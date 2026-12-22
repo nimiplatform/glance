@@ -1,6 +1,6 @@
 {
   "name": "glance-nimi",
-  "version": "0.8.8",
+  "version": "0.8.9",
   "private": true,
   "type": "module",
   "description": "Self-hosted personal life dashboard powered by single-binary Go and on-demand Nimi AI Daily Briefing & YAML Widget Architect",
@@ -34,14 +34,14 @@
     "postinstall": "install-electron --no"
   },
   "dependencies": {
-    "@nimiplatform/app-shell": "^0.27.0",
+    "@nimiplatform/app-shell": "^0.28.0",
     "@nimiplatform/kit": "^0.27.0",
-    "@nimiplatform/sdk": "^0.27.0",
+    "@nimiplatform/sdk": "^0.27.1",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",
-    "@nimiplatform/app-tools": "^0.18.0",
+    "@nimiplatform/app-tools": "^0.18.1",
     "@nimiplatform/nimi-coding": "^0.7.1",
     "@types/node": "^24.19.2",
     "electron": "45.8.2",
