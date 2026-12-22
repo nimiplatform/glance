@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -94,40 +94,89 @@ export function parseReadyPortLine(line: string): number | null {
   return null;
 }
 
+const diskWriteQueues = new Map<string, Promise<unknown>>();
+
+function normalizeCanonicalConfigPath(filePath: string): string {
+  const resolved = path.resolve(filePath);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+export function enqueueConfigDiskWrite<T>(
+  configPath: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  const key = normalizeCanonicalConfigPath(configPath);
+  const previous = diskWriteQueues.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  const cleanup = next.finally(() => {
+    if (diskWriteQueues.get(key) === cleanup) {
+      diskWriteQueues.delete(key);
+    }
+  });
+  diskWriteQueues.set(key, cleanup);
+  return next;
+}
+
 export async function ensureStarterGlanceConfig(
   configPath: string,
   starterYaml: string = DEFAULT_GLANCE_YAML,
 ): Promise<{ created: boolean; configPath: string }> {
-  await mkdir(path.dirname(configPath), { recursive: true, mode: 0o700 });
-  if (existsSync(configPath)) {
-    return { created: false, configPath };
-  }
-  await writeFile(configPath, starterYaml, { encoding: 'utf8', mode: 0o600 });
-  return { created: true, configPath };
+  return enqueueConfigDiskWrite(configPath, async () => {
+    await mkdir(path.dirname(configPath), { recursive: true, mode: 0o700 });
+    if (existsSync(configPath)) {
+      return { created: false, configPath };
+    }
+    const tempPath = `${configPath}.tmp.${randomUUID()}`;
+    try {
+      await writeFile(tempPath, starterYaml, { encoding: 'utf8', mode: 0o600 });
+      try {
+        await rename(tempPath, configPath);
+      } catch {
+        await writeFile(configPath, starterYaml, { encoding: 'utf8', mode: 0o600 });
+        await rm(tempPath, { force: true });
+      }
+    } catch (error) {
+      await rm(tempPath, { force: true }).catch(() => undefined);
+      throw error;
+    }
+    return { created: true, configPath };
+  });
 }
 
-export async function atomicWriteConfigWithBackup(
+async function writeConfigAtomicallyUnlocked(
   configPath: string,
   nextYaml: string,
 ): Promise<{ backupPath: string }> {
   const dir = path.dirname(configPath);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const backupPath = `${configPath}.bak`;
-  const tempPath = `${configPath}.tmp.${process.pid}.${Date.now()}`;
+  const tempPath = `${configPath}.tmp.${randomUUID()}`;
 
   if (existsSync(configPath)) {
     await copyFile(configPath, backupPath);
   }
 
-  await writeFile(tempPath, nextYaml, { encoding: 'utf8', mode: 0o600 });
   try {
-    await rename(tempPath, configPath);
-  } catch {
-    // Windows fallback if fsnotify briefly holds a handle on configPath.
-    await writeFile(configPath, nextYaml, { encoding: 'utf8', mode: 0o600 });
-    await rm(tempPath, { force: true });
+    await writeFile(tempPath, nextYaml, { encoding: 'utf8', mode: 0o600 });
+    try {
+      await rename(tempPath, configPath);
+    } catch {
+      // Windows fallback if fsnotify briefly holds a handle on configPath.
+      await writeFile(configPath, nextYaml, { encoding: 'utf8', mode: 0o600 });
+      await rm(tempPath, { force: true });
+    }
+  } catch (error) {
+    await rm(tempPath, { force: true }).catch(() => undefined);
+    throw error;
   }
   return { backupPath };
+}
+
+export async function atomicWriteConfigWithBackup(
+  configPath: string,
+  nextYaml: string,
+): Promise<{ backupPath: string }> {
+  return enqueueConfigDiskWrite(configPath, () => writeConfigAtomicallyUnlocked(configPath, nextYaml));
 }
 
 export class GlanceBackend {
@@ -209,6 +258,9 @@ export class GlanceBackend {
 
       child.once('error', fail);
       child.once('exit', (code, signal) => {
+        if (this.child === child) {
+          this.child = undefined;
+        }
         fail(new Error(`Glance companion backend exited unexpectedly (${signal || `code ${String(code)}`}).`));
       });
 
@@ -258,36 +310,38 @@ export class GlanceBackend {
   }
 
   async saveConfig(yamlContent: string): Promise<GlanceConfigSaveResult> {
-    const validation = await this.validateConfig(yamlContent);
-    if (!validation.valid) {
-      throw new Error(validation.error || 'Invalid Glance YAML configuration.');
-    }
+    return enqueueConfigDiskWrite(this.configPath, async () => {
+      const validation = await this.validateConfig(yamlContent);
+      if (!validation.valid) {
+        throw new Error(validation.error || 'Invalid Glance YAML configuration.');
+      }
 
-    await atomicWriteConfigWithBackup(this.configPath, yamlContent);
+      await writeConfigAtomicallyUnlocked(this.configPath, yamlContent);
 
-    const port = await this.ready;
-    const reloadResponse = await fetch(`http://127.0.0.1:${port}/api/nimi-reload`, {
-      method: 'POST',
-      headers: {
-        'x-nimi-host-key': this.hostKey,
-      },
-      signal: this.lifetime.signal,
+      const port = await this.ready;
+      const reloadResponse = await fetch(`http://127.0.0.1:${port}/api/nimi-reload`, {
+        method: 'POST',
+        headers: {
+          'x-nimi-host-key': this.hostKey,
+        },
+        signal: this.lifetime.signal,
+      });
+      const reloadPayload = (await reloadResponse.json()) as {
+        ok?: boolean;
+        error?: string;
+        pages?: GlancePageSummary[];
+      };
+      if (!reloadResponse.ok || !reloadPayload.ok) {
+        throw new Error(reloadPayload.error || 'Failed to reload Glance configuration.');
+      }
+
+      return {
+        ok: true,
+        yaml: yamlContent,
+        configPath: this.configPath,
+        pages: reloadPayload.pages ?? validation.pages ?? [],
+      };
     });
-    const reloadPayload = (await reloadResponse.json()) as {
-      ok?: boolean;
-      error?: string;
-      pages?: GlancePageSummary[];
-    };
-    if (!reloadResponse.ok || !reloadPayload.ok) {
-      throw new Error(reloadPayload.error || 'Failed to reload Glance configuration.');
-    }
-
-    return {
-      ok: true,
-      yaml: yamlContent,
-      configPath: this.configPath,
-      pages: reloadPayload.pages ?? validation.pages ?? [],
-    };
   }
 
   async resetConfig(): Promise<GlanceConfigSaveResult> {
@@ -346,13 +400,19 @@ export class GlanceBackend {
     });
   }
 
+  isStopped(): boolean {
+    return this.lifetime.signal.aborted;
+  }
+
   stop(): void {
     if (this.lifetime.signal.aborted) {
       return;
     }
     this.lifetime.abort();
-    if (this.child && !this.child.killed) {
-      this.child.kill();
+    const child = this.child;
+    this.child = undefined;
+    if (child && !child.killed) {
+      child.kill();
     }
   }
 }

@@ -2,6 +2,10 @@ export interface DashboardWidgetSnapshot {
   readonly title: string;
   readonly type: string;
   readonly items: readonly string[];
+  readonly status?: 'ok' | 'partial' | 'error';
+  readonly statusMessage?: string;
+  readonly lastUpdated?: string;
+  readonly lastChecked?: string;
 }
 
 export interface DashboardSnapshot {
@@ -165,6 +169,58 @@ function extractWidgetItems(widgetEl: Element, widgetType: string): string[] {
   return items;
 }
 
+function readWidgetTruthfulMetadata(widgetEl: Element): {
+  readonly status?: 'ok' | 'partial' | 'error';
+  readonly statusMessage?: string;
+  readonly lastUpdated?: string;
+  readonly lastChecked?: string;
+} {
+  const activeGroupTab = widgetEl.querySelector('.widget-group-content-current');
+  const effectiveEl = activeGroupTab?.querySelector('.widget') ?? widgetEl;
+  const scopeRoot = activeGroupTab ?? widgetEl.querySelector('.widget-content') ?? widgetEl;
+
+  const lastUpdated = cleanText(effectiveEl.getAttribute('data-last-updated')) || undefined;
+  const lastChecked = cleanText(effectiveEl.getAttribute('data-last-checked')) || undefined;
+
+  const errorBanner = scopeRoot.querySelector('[data-widget-status="error"]');
+  if (errorBanner) {
+    return {
+      status: 'error',
+      statusMessage: cleanText(errorBanner.textContent) || 'Source unreachable',
+      lastUpdated,
+      lastChecked,
+    };
+  }
+
+  const noticeBanner = scopeRoot.querySelector('[data-widget-status="notice"]');
+  if (noticeBanner) {
+    return {
+      status: 'partial',
+      statusMessage: cleanText(noticeBanner.textContent) || 'Partial data retrieved',
+      lastUpdated,
+      lastChecked,
+    };
+  }
+
+  const errorHeader = scopeRoot.querySelector('.widget-error-header');
+  if (errorHeader) {
+    const errorDetail = cleanText(scopeRoot.querySelector('p.break-all')?.textContent)
+      || cleanText(scopeRoot.textContent);
+    return {
+      status: 'error',
+      statusMessage: errorDetail || 'Source unreachable',
+      lastUpdated,
+      lastChecked,
+    };
+  }
+
+  return {
+    ...(lastUpdated || lastChecked ? { status: 'ok' as const } : {}),
+    lastUpdated,
+    lastChecked,
+  };
+}
+
 export function readDashboardSnapshotFromDocument(doc: Document | null | undefined): DashboardSnapshot {
   const capturedAtIso = new Date().toISOString();
   if (!doc) {
@@ -202,8 +258,17 @@ export function readDashboardSnapshotFromDocument(doc: Document | null | undefin
     }
     const title = extractWidgetTitle(widgetEl, type);
     const items = extractWidgetItems(widgetEl, type);
-    if (items.length > 0) {
-      widgets.push({ title, type, items });
+    const meta = readWidgetTruthfulMetadata(widgetEl);
+    if (items.length > 0 || meta.status === 'error' || meta.status === 'partial') {
+      widgets.push({
+        title,
+        type,
+        items,
+        ...(meta.status ? { status: meta.status } : {}),
+        ...(meta.statusMessage ? { statusMessage: meta.statusMessage } : {}),
+        ...(meta.lastUpdated ? { lastUpdated: meta.lastUpdated } : {}),
+        ...(meta.lastChecked ? { lastChecked: meta.lastChecked } : {}),
+      });
     }
   }
 
@@ -229,6 +294,20 @@ export function formatDashboardDigest(snapshot: DashboardSnapshot): string {
 
   for (const widget of snapshot.widgets) {
     lines.push(`## ${widget.title} [${widget.type}]`);
+    if (widget.status === 'error' && widget.statusMessage) {
+      lines.push(`Status: UNREACHABLE/ERROR — ${widget.statusMessage}`);
+    } else if (widget.status === 'partial' && widget.statusMessage) {
+      lines.push(`Status: PARTIAL — ${widget.statusMessage}`);
+    }
+    if (widget.lastUpdated || widget.lastChecked) {
+      const tsParts = [
+        widget.lastUpdated ? `last_updated=${widget.lastUpdated}` : '',
+        widget.lastChecked ? `last_checked=${widget.lastChecked}` : '',
+      ].filter(Boolean);
+      if (tsParts.length > 0) {
+        lines.push(`Timestamp: ${tsParts.join(', ')}`);
+      }
+    }
     for (const item of widget.items) {
       lines.push(`- ${item}`);
     }

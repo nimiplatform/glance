@@ -535,14 +535,6 @@ export function mountGlanceOverlayApp(
       return;
     }
 
-    const currentYaml = mode === 'yaml' ? await loadConfigIntoEditor(false) : '';
-    let snapshot = readDashboardSnapshotFromDocument(null);
-    try {
-      snapshot = readDashboardSnapshotFromDocument(iframe.contentDocument);
-    } catch {
-      // Keep default empty snapshot if iframe is unavailable.
-    }
-
     const controller = new AbortController();
     activeAbortController = controller;
     updateStreamingControls(true);
@@ -556,6 +548,21 @@ export function mountGlanceOverlayApp(
     renderOutput();
 
     try {
+      const currentYaml = mode === 'yaml' ? await loadConfigIntoEditor(false) : '';
+      if (controller.signal.aborted) {
+        if (mode === 'yaml') {
+          setStatus('Generation canceled. Existing glance.yml and layout were not changed.', 'neutral');
+        }
+        return;
+      }
+
+      let snapshot = readDashboardSnapshotFromDocument(null);
+      try {
+        snapshot = readDashboardSnapshotFromDocument(iframe.contentDocument);
+      } catch {
+        // Keep default empty snapshot if iframe is unavailable.
+      }
+
       const result = await runGlanceAiStream({
         mode,
         promptText,
@@ -564,6 +571,7 @@ export function mountGlanceOverlayApp(
         signal: controller.signal,
         requireRuntime: options.requireRuntime,
         onDelta: (accumulated) => {
+          if (controller.signal.aborted) return;
           if (mode === 'briefing') {
             briefingOutputText = accumulated;
           } else {
@@ -580,11 +588,15 @@ export function mountGlanceOverlayApp(
         return;
       }
 
-      if (result.status === 'canceled') {
-        if (mode === 'briefing' && result.text) {
+      if (result.status === 'canceled' || controller.signal.aborted) {
+        if (mode === 'briefing' && result.status === 'canceled' && result.text) {
           briefingOutputText = result.text;
-        } else if (mode === 'yaml' && result.text) {
-          yamlOutputText = result.text;
+        } else if (mode === 'yaml') {
+          if (result.status === 'canceled' && result.text) {
+            yamlOutputText = result.text;
+          }
+          // CRITICAL: Never alter yamlEditor, glance.yml, or dashboard layout on cancel!
+          setStatus('Generation canceled. Existing glance.yml and layout were not changed.', 'neutral');
         }
         renderOutput();
         return;
@@ -609,10 +621,11 @@ export function mountGlanceOverlayApp(
       } else {
         yamlOutputText = result.text;
         renderOutput();
-        if (result.yamlCandidate) {
+        if (result.yamlCandidate && !controller.signal.aborted) {
           yamlEditor.value = result.yamlCandidate.yaml;
           try {
             const validation = await validateGlanceConfig(result.yamlCandidate.yaml);
+            if (controller.signal.aborted) return;
             if (validation.valid) {
               setStatus(
                 'YAML validated cleanly by Glance. Review below and click Apply to glance.yml.',
@@ -622,9 +635,11 @@ export function mountGlanceOverlayApp(
               setStatus(validation.error || 'Generated YAML has validation errors — edit before applying.', 'error');
             }
           } catch {
-            setStatus('YAML ready to review below. Click Apply to glance.yml to save.', 'neutral');
+            if (!controller.signal.aborted) {
+              setStatus('YAML ready to review below. Click Apply to glance.yml to save.', 'neutral');
+            }
           }
-        } else {
+        } else if (!controller.signal.aborted) {
           setStatus('No YAML block was extracted from the reply. You can edit glance.yml directly below.', 'neutral');
         }
       }
@@ -761,6 +776,13 @@ export function mountGlanceOverlayApp(
   };
   window.addEventListener('keydown', handleKeyDown);
 
+  const clearAccountScopedAiOutputs = (): void => {
+    cancelActiveStream();
+    briefingOutputText = '';
+    yamlOutputText = '';
+    renderOutput();
+  };
+
   // Passive scope lifecycle: NEVER wipe dashboard or drafts on transient scope: null.
   // Only cancel in-flight AI streams on disconnect, and clear transient AI output on explicit sign-out/revocation.
   const detachScopeLifecycle = attachGlanceScopeLifecycle(
@@ -770,12 +792,8 @@ export function mountGlanceOverlayApp(
         // Keep Glance iframe, briefingOutputText, yamlEditor, and user state intact!
         cancelActiveStream();
       },
-      onAccountRevoked: () => {
-        cancelActiveStream();
-        briefingOutputText = '';
-        yamlOutputText = '';
-        renderOutput();
-      },
+      onSignedOut: clearAccountScopedAiOutputs,
+      onAccountRevoked: clearAccountScopedAiOutputs,
     },
   );
 

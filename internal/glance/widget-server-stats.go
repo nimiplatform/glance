@@ -77,6 +77,14 @@ func (widget *serverStatsWidget) update(context.Context) {
 	}
 
 	wg.Wait()
+	now := time.Now().UTC()
+	widget.LastAttemptedAt = now
+	for i := range widget.Servers {
+		if widget.Servers[i].IsReachable {
+			widget.LastUpdatedAt = now
+			break
+		}
+	}
 	widget.withError(nil).scheduleNextUpdate()
 }
 

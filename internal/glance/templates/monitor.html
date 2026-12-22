@@ -33,7 +33,7 @@
         {{ else if .Status.TimedOut }}
         <li class="color-negative">Timed Out</li>
         {{ else }}
-        <li class="color-negative" title="{{ .Status.Error }}">ERROR</li>
+        <li class="color-negative break-all" title="{{ .Status.Error }}">Unreachable: {{ .Status.Error }}</li>
         {{ end }}
     </ul>
 </div>

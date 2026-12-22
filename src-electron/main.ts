@@ -9,6 +9,7 @@ import {
   isNimiGlanceApiPath,
   shouldProxyToGlance,
 } from './backend.js';
+import { createAccountScopedSessionResetter } from './session-reset.js';
 
 declare const __NIMI_ELECTRON_PRODUCTION__: boolean;
 
@@ -56,6 +57,38 @@ const allowedRendererUrls = [rendererUrl];
 let resettingRenderer = false;
 let quitting = false;
 let backend: GlanceBackend | undefined;
+
+function startGlanceBackend(): GlanceBackend {
+  const instance = new GlanceBackend(appRoot, app.getPath('userData'), IS_PRODUCTION_BUNDLE);
+  void instance.waitForPort().catch((error: unknown) => {
+    if (!instance.isStopped()) {
+      process.stderr.write(`[glance-backend] ${error instanceof Error ? error.message : String(error)}\n`);
+    }
+  });
+  return instance;
+}
+
+function stopGlanceBackend(): void {
+  const current = backend;
+  backend = undefined;
+  current?.stop();
+}
+
+const resetAccountScopedRenderer = createAccountScopedSessionResetter({
+  isQuitting: () => quitting,
+  setResettingRenderer: (value) => {
+    resettingRenderer = value;
+  },
+  stopBackend: stopGlanceBackend,
+  restartBackend: () => {
+    backend = startGlanceBackend();
+  },
+  getWindows: () => BrowserWindow.getAllWindows(),
+  createMainWindow,
+  onError: (error) => {
+    process.stderr.write(`[nimi-app-session-reset] ${error instanceof Error ? error.message : String(error)}\n`);
+  },
+});
 
 app.setName('Glance');
 if (process.platform === 'win32') {
@@ -151,10 +184,7 @@ void app.whenReady().then(async () => {
     app.dock?.setIcon(windowIcon);
   }
 
-  backend = new GlanceBackend(appRoot, app.getPath('userData'), IS_PRODUCTION_BUNDLE);
-  void backend.waitForPort().catch((error: unknown) => {
-    process.stderr.write(`[glance-backend] ${error instanceof Error ? error.message : String(error)}\n`);
-  });
+  backend = startGlanceBackend();
 
   registerNimiElectronAppBridge({
     chromeHost,
@@ -214,6 +244,9 @@ void app.whenReady().then(async () => {
   await createMainWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
+      if (!backend) {
+        backend = startGlanceBackend();
+      }
       void createMainWindow();
     }
   });
@@ -227,27 +260,8 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   quitting = true;
-  backend?.stop();
-  backend = undefined;
+  stopGlanceBackend();
 });
-
-function resetAccountScopedRenderer(): void {
-  const windows = BrowserWindow.getAllWindows();
-  if (quitting || windows.length === 0) {
-    return;
-  }
-  resettingRenderer = true;
-  try {
-    for (const win of windows) {
-      win.destroy();
-    }
-    void createMainWindow().catch((error: unknown) => {
-      process.stderr.write(`[nimi-app-session-reset] ${error instanceof Error ? error.message : String(error)}\n`);
-    });
-  } finally {
-    resettingRenderer = false;
-  }
-}
 
 async function createMainWindow(): Promise<void> {
   const renderer = new URL(rendererUrl);

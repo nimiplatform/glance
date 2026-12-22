@@ -1,5 +1,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { NIMI_CONNECTION_REQUIRED_REASON_CODE } from '@nimiplatform/app-shell';
+import {
+  NIMI_CONNECTION_REQUIRED_REASON_CODE,
+  type NimiAppSessionSnapshot,
+} from '@nimiplatform/app-shell';
 import {
   BRIEFING_SLOT_ID,
   buildDailyBriefingMessages,
@@ -11,6 +14,11 @@ import {
   formatDashboardDigest,
   readDashboardSnapshotFromDocument,
 } from '../../src/nimi/dashboard-reader.js';
+import {
+  createGlanceScopeLifecycleController,
+  resolveUnifiedViewKey,
+  REVOCATION_REASON_CODES,
+} from '../../src/nimi/shell-bootstrap.js';
 import { mountGlanceOverlayApp } from '../../src/overlay/app.js';
 
 function createAsyncStream<T>(
@@ -98,6 +106,57 @@ describe('Glance dashboard DOM reader', () => {
     expect(digest).toContain('[x] Ship Glance adaptation');
     expect(digest).toContain('[ ] Review RSS feeds');
     expect(digest).toContain('Tokyo 01:30');
+  });
+
+  it('captures unreachable data source failure status and truthful timestamps without fabricating items', () => {
+    const doc = document.implementation.createHTMLDocument('Home');
+    doc.body.innerHTML = `
+      <a class="nav-item nav-item-current">Home</a>
+      <main id="page">
+        <div id="page-content">
+          <div class="widget widget-type-rss" data-last-checked="2026-12-22T02:45:00Z">
+            <div class="widget-header"><h2>Broken Wire</h2></div>
+            <div class="widget-content">
+              <div class="widget-error-header">
+                <div class="color-negative size-h3">ERROR</div>
+              </div>
+              <p class="break-all">failed to retrieve any content: Local Feed: unexpected status code 503</p>
+              <p class="size-h5 color-subdue" data-widget-timestamp="checked">Last checked: <time datetime="2026-12-22T02:45:00Z">2026-12-22 02:45:00 UTC</time> · No data retrieved</p>
+            </div>
+          </div>
+          <div class="widget widget-type-rss" data-last-updated="2026-12-22T01:00:00Z" data-last-checked="2026-12-22T02:45:00Z">
+            <div class="widget-header"><h2>Stale Wire</h2></div>
+            <div class="widget-content">
+              <div class="widget-status-banner" role="status" data-widget-status="error">
+                <p class="size-h5 color-negative">Source unreachable: dial tcp 127.0.0.1:9999: connection refused</p>
+                <p class="size-h5 color-subdue" data-widget-timestamp="stale">Showing cached data from <time datetime="2026-12-22T01:00:00Z">2026-12-22 01:00:00 UTC</time></p>
+              </div>
+              <ul class="list">
+                <li><a class="size-h4" href="https://example.com/cached">Cached Headline</a></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </main>
+    `;
+
+    const snapshot = readDashboardSnapshotFromDocument(doc);
+    expect(snapshot.widgets).toHaveLength(2);
+    expect(snapshot.widgets[0]?.status).toBe('error');
+    expect(snapshot.widgets[0]?.statusMessage).toContain('503');
+    expect(snapshot.widgets[0]?.lastChecked).toBe('2026-12-22T02:45:00Z');
+    expect(snapshot.widgets[0]?.lastUpdated).toBeUndefined();
+
+    expect(snapshot.widgets[1]?.status).toBe('error');
+    expect(snapshot.widgets[1]?.statusMessage).toContain('connection refused');
+    expect(snapshot.widgets[1]?.lastUpdated).toBe('2026-12-22T01:00:00Z');
+    expect(snapshot.widgets[1]?.lastChecked).toBe('2026-12-22T02:45:00Z');
+    expect(snapshot.widgets[1]?.items).toContain('Cached Headline');
+
+    const digest = formatDashboardDigest(snapshot);
+    expect(digest).toContain('Status: UNREACHABLE/ERROR');
+    expect(digest).toContain('last_checked=2026-12-22T02:45:00Z');
+    expect(digest).toContain('last_updated=2026-12-22T01:00:00Z');
   });
 });
 
@@ -409,5 +468,379 @@ describe('Glance overlay passive startup & transient disconnect preservation', (
     );
     expect(postCall).toBeTruthy();
     controller.destroy();
+  });
+
+  it('canceling AI YAML widget generation leaves existing glance.yml draft, disk config, and dashboard layout byte-identical', async () => {
+    const originalYaml = `pages:
+  - name: Home
+    columns:
+      - size: full
+        widgets:
+          - type: clock
+            hour-format: 24h
+`;
+    const scopeAbort = new AbortController();
+    const stream = createAsyncStream(
+      [
+        {
+          type: 'delta',
+          text: 'Updated your dashboard:\n```yaml\npages:\n  - name: Mutated Page\n    columns:\n      - size: full\n        widgets:\n          - type: calendar\n```\n',
+        },
+        { type: 'delta', text: 'Done.' },
+        { type: 'completed' },
+      ],
+      { delayMs: 40 },
+    );
+
+    const requireRuntime = vi.fn().mockResolvedValue({
+      ok: true,
+      scope: {
+        signal: scopeAbort.signal,
+        client: { ai: { text: { streamTurn: vi.fn().mockResolvedValue(stream) } } },
+      },
+    });
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = (init as RequestInit | undefined)?.method ?? 'GET';
+      if (url === '/api/nimi-glance/config' && method === 'GET') {
+        return new Response(
+          JSON.stringify({ ok: true, yaml: originalYaml, configPath: '/tmp/glance.yml' }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected mutation fetch during canceled generation: ${method} ${url}`);
+    });
+
+    const controller = mountGlanceOverlayApp(mountPoint, {
+      skipIframeBoot: true,
+      requireRuntime,
+    });
+    controller.openDrawer('yaml');
+    await vi.waitFor(() => {
+      expect(controller.getYamlDraft()).toBe(originalYaml);
+    });
+
+    const promptInput = document.querySelector('[data-testid="nimi-briefing-prompt"]') as HTMLTextAreaElement;
+    promptInput.value = 'Replace my dashboard with a calendar page';
+
+    const runBtn = document.querySelector('[data-testid="nimi-briefing-run-btn"]') as HTMLButtonElement;
+    const cancelBtn = document.querySelector('[data-testid="nimi-briefing-cancel-btn"]') as HTMLButtonElement;
+
+    runBtn.click();
+    // Wait until first delta arrives (containing a full fenced YAML block), then cancel before completion!
+    await vi.waitFor(() => {
+      const output = document.querySelector('[data-testid="nimi-briefing-output"]')?.textContent ?? '';
+      expect(output).toContain('Mutated Page');
+    });
+    cancelBtn.click();
+
+    await vi.waitFor(() => {
+      const status = document.querySelector('[data-testid="nimi-yaml-status"]')?.textContent ?? '';
+      expect(status).toContain('Generation canceled');
+    });
+
+    // Byte-identical existing config draft, zero POST saves, and stream.cancel() invoked
+    expect(controller.getYamlDraft()).toBe(originalYaml);
+    expect(stream.cancel).toHaveBeenCalled();
+    const mutationCalls = fetchMock.mock.calls.filter(
+      ([u, init]) => String(u) === '/api/nimi-glance/config' && (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(mutationCalls).toHaveLength(0);
+    controller.destroy();
+  });
+
+  it('canceling while streamTurn is still pending invokes stream.cancel() and leaves config untouched', async () => {
+    const scopeAbort = new AbortController();
+    const userAbort = new AbortController();
+    const lateStream = createAsyncStream([
+      {
+        type: 'delta',
+        text: '```yaml\npages:\n  - name: Late Mutation\n```',
+      },
+      { type: 'completed' },
+    ]);
+
+    let resolveStreamTurn!: (value: typeof lateStream) => void;
+    const streamTurn = vi.fn(
+      () => new Promise<typeof lateStream>((resolve) => {
+        resolveStreamTurn = resolve;
+      }),
+    );
+    const requireRuntime = vi.fn().mockResolvedValue({
+      ok: true,
+      scope: {
+        signal: scopeAbort.signal,
+        client: { ai: { text: { streamTurn } } },
+      },
+    });
+
+    const runPromise = runGlanceAiStream({
+      mode: 'yaml',
+      promptText: 'Add a widget',
+      currentYaml: 'pages:\n  - name: Original\n',
+      signal: userAbort.signal,
+      requireRuntime,
+    });
+
+    await vi.waitFor(() => {
+      expect(streamTurn).toHaveBeenCalledTimes(1);
+    });
+    // Abort BEFORE streamTurn resolves
+    userAbort.abort();
+    resolveStreamTurn(lateStream);
+
+    const result = await runPromise;
+    expect(result).toEqual({ status: 'canceled', text: '' });
+    expect(lateStream.cancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+function makeSnapshot(overrides: Partial<NimiAppSessionSnapshot> = {}): NimiAppSessionSnapshot {
+  return {
+    identity: { status: 'signed-out' },
+    runtime: { status: 'disconnected' },
+    busy: 'none',
+    issue: null,
+    pendingRevocation: false,
+    webView: null,
+    ...overrides,
+  };
+}
+
+describe('@nimiplatform/app-shell@0.27.0 Desktop lifecycle guardrails', () => {
+  it('applies unified viewKey precedence without comparing scope.viewKey against webView.viewKey or identity.viewKey', () => {
+    const scope = { viewKey: 'connection-42', signal: new AbortController().signal };
+    const snapshotWithWebView = makeSnapshot({
+      identity: {
+        status: 'signed-in',
+        user: { displayName: 'Alice' },
+        viewKey: 'identity-99',
+        signal: new AbortController().signal,
+      },
+      webView: { viewKey: 'webview-7', scope: null },
+    });
+
+    expect(resolveUnifiedViewKey('detail-1', snapshotWithWebView, scope)).toBe('detail-1');
+    expect(resolveUnifiedViewKey(undefined, snapshotWithWebView, scope)).toBe('webview-7');
+    expect(resolveUnifiedViewKey(undefined, makeSnapshot({ webView: null }), scope)).toBe('connection-42');
+    expect(resolveUnifiedViewKey(undefined, makeSnapshot({ webView: null }), null)).toBeNull();
+  });
+
+  it('enforces revocation-first on pendingRevocation and all 6 canonical REVOCATION_REASON_CODES', () => {
+    expect(REVOCATION_REASON_CODES.size).toBe(6);
+    const expectedCodes = [
+      'RUNTIME_CLIENT_SOURCE_PAUSED',
+      'RUNTIME_CLIENT_NOT_ADMITTED',
+      'SOURCE_NOT_ALLOWED',
+      'RUNTIME_CLIENT_CONTEXT_INVALID',
+      'PRIMARY_RUNTIME_BINDING_CHANGED',
+      'RUNTIME_CLIENT_SOURCE_CHANGED',
+    ];
+
+    for (const reasonCode of expectedCodes) {
+      const target = new EventTarget();
+      const onAccountRevoked = vi.fn();
+      const lifecycle = createGlanceScopeLifecycleController(target, { onAccountRevoked });
+
+      target.dispatchEvent(new CustomEvent('nimi:state-change', {
+        detail: {
+          snapshot: makeSnapshot({
+            identity: {
+              status: 'signed-in',
+              user: { displayName: 'Alice' },
+              viewKey: 'id-1',
+              signal: new AbortController().signal,
+            },
+            runtime: { status: 'disconnected', reason: 'signed-out' },
+            pendingRevocation: false,
+            issue: { area: 'runtime', message: 'Revoked', reasonCode },
+          }),
+        },
+      }));
+
+      expect(lifecycle.getState()).toEqual({
+        phase: 'revoked',
+        viewKey: null,
+        revocationLatched: true,
+      });
+      expect(onAccountRevoked).toHaveBeenCalledTimes(1);
+      lifecycle.destroy();
+    }
+
+    // pendingRevocation === true also latches revocation even if runtime.reason === 'signed-out'
+    const targetPending = new EventTarget();
+    const lifecyclePending = createGlanceScopeLifecycleController(targetPending, {});
+    targetPending.dispatchEvent(new CustomEvent('nimi:state-change', {
+      detail: {
+        snapshot: makeSnapshot({
+          identity: { status: 'signed-out' },
+          runtime: { status: 'disconnected', reason: 'signed-out' },
+          pendingRevocation: true,
+          issue: null,
+        }),
+      },
+    }));
+    expect(lifecyclePending.getState().revocationLatched).toBe(true);
+    expect(lifecyclePending.getState().phase).toBe('revoked');
+    lifecyclePending.destroy();
+  });
+
+  it('preserves revocationLatched on non-explicit identity signed-out and ONLY clears on explicit runtime.reason === signed-out', () => {
+    const target = new EventTarget();
+    const onAccountRevoked = vi.fn();
+    const onSignedOut = vi.fn();
+    const lifecycle = createGlanceScopeLifecycleController(target, {
+      onAccountRevoked,
+      onSignedOut,
+    });
+
+    // 1. Same-tick unexpected sign-out sequence from app-shell@0.27.0:
+    //    nimi:revoked -> nimi:scope-change(revoked) -> nimi:state-change(identity: signed-out, runtime.reason: undefined)
+    target.dispatchEvent(new CustomEvent('nimi:revoked', {
+      detail: { reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' },
+    }));
+    target.dispatchEvent(new CustomEvent('nimi:scope-change', {
+      detail: { scope: null, viewKey: null, retained: false, reason: 'revoked' },
+    }));
+    target.dispatchEvent(new CustomEvent('nimi:state-change', {
+      detail: {
+        snapshot: makeSnapshot({
+          identity: { status: 'signed-out' },
+          runtime: { status: 'disconnected' }, // non-explicit: runtime.reason !== 'signed-out'
+          pendingRevocation: false,
+          issue: null,
+          webView: null,
+        }),
+      },
+    }));
+
+    expect(lifecycle.getState()).toEqual({
+      phase: 'revoked',
+      viewKey: null,
+      revocationLatched: true,
+    });
+    expect(onSignedOut).not.toHaveBeenCalled();
+
+    // 2. Explicit user sign-out WITH pendingRevocation: true MUST NOT clear latch
+    target.dispatchEvent(new CustomEvent('nimi:state-change', {
+      detail: {
+        snapshot: makeSnapshot({
+          identity: { status: 'signed-out' },
+          runtime: { status: 'disconnected', reason: 'signed-out' },
+          pendingRevocation: true,
+          issue: null,
+          webView: null,
+        }),
+      },
+    }));
+    expect(lifecycle.getState().revocationLatched).toBe(true);
+    expect(onSignedOut).not.toHaveBeenCalled();
+
+    // 3. Explicit user sign-out with pendingRevocation: false and no revocation issue CLEARS latch!
+    target.dispatchEvent(new CustomEvent('nimi:state-change', {
+      detail: {
+        snapshot: makeSnapshot({
+          identity: { status: 'signed-out' },
+          runtime: { status: 'disconnected', reason: 'signed-out' },
+          pendingRevocation: false,
+          issue: null,
+          webView: null,
+        }),
+      },
+    }));
+    expect(lifecycle.getState()).toEqual({
+      phase: 'signed-out',
+      viewKey: null,
+      revocationLatched: false,
+    });
+    expect(onSignedOut).toHaveBeenCalledTimes(1);
+    lifecycle.destroy();
+  });
+
+  it('handles Desktop webView === null consistently across nimi:scope-change and same-tick nimi:state-change without wiping user state', () => {
+    const target = new EventTarget();
+    const onConnected = vi.fn();
+    const onTransientDisconnect = vi.fn();
+    const onAccountRevoked = vi.fn();
+    const onSignedOut = vi.fn();
+    const stateEvents: Array<{ viewKey: string | null; phase: string; revocationLatched: boolean }> = [];
+
+    const lifecycle = createGlanceScopeLifecycleController(target, {
+      onConnected,
+      onTransientDisconnect,
+      onAccountRevoked,
+      onSignedOut,
+      onStateChange: (ev) => {
+        stateEvents.push({
+          viewKey: ev.viewKey,
+          phase: ev.phase,
+          revocationLatched: ev.revocationLatched,
+        });
+      },
+    });
+
+    const signal = new AbortController().signal;
+    const scope = { viewKey: 'connection-1', signal } as unknown as NimiAppSessionSnapshot['runtime'] extends infer R
+      ? R extends { status: 'connected'; scope: infer S }
+        ? S
+        : never
+      : never;
+
+    // Desktop connected: webView is null, scope.viewKey is connection-1, identity.viewKey is identity-1
+    target.dispatchEvent(new CustomEvent('nimi:scope-change', {
+      detail: { scope, viewKey: 'connection-1', retained: false, reason: 'connected' },
+    }));
+    target.dispatchEvent(new CustomEvent('nimi:state-change', {
+      detail: {
+        snapshot: makeSnapshot({
+          identity: { status: 'signed-in', user: { displayName: 'Alice' }, viewKey: 'identity-1', signal },
+          runtime: { status: 'connected', scope },
+          webView: null,
+        }),
+      },
+    }));
+    expect(lifecycle.getState()).toEqual({
+      phase: 'connected',
+      viewKey: 'connection-1',
+      revocationLatched: false,
+    });
+
+    // Desktop transient disconnect (webView === null -> retained: false, reason: 'session-changed' + same-tick recovering)
+    target.dispatchEvent(new CustomEvent('nimi:scope-change', {
+      detail: { scope: null, viewKey: null, retained: false, reason: 'session-changed' },
+    }));
+    expect(lifecycle.getState()).toEqual({
+      phase: 'disconnected',
+      viewKey: null,
+      revocationLatched: false,
+    });
+
+    target.dispatchEvent(new CustomEvent('nimi:state-change', {
+      detail: {
+        snapshot: makeSnapshot({
+          identity: { status: 'signed-in', user: { displayName: 'Alice' }, viewKey: 'identity-1', signal },
+          runtime: { status: 'recovering' },
+          pendingRevocation: false,
+          issue: null,
+          webView: null,
+        }),
+      },
+    }));
+
+    expect(lifecycle.getState()).toEqual({
+      phase: 'disconnected',
+      viewKey: null,
+      revocationLatched: false,
+    });
+    expect(onTransientDisconnect).toHaveBeenCalledTimes(1);
+    expect(onAccountRevoked).not.toHaveBeenCalled();
+    expect(onSignedOut).not.toHaveBeenCalled();
+    expect(stateEvents[stateEvents.length - 1]).toEqual({
+      viewKey: null,
+      phase: 'disconnected',
+      revocationLatched: false,
+    });
+    lifecycle.destroy();
   });
 });

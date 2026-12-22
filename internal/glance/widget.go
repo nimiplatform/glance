@@ -159,6 +159,8 @@ type widgetBase struct {
 	WIP                 bool             `yaml:"-"`
 	Error               error            `yaml:"-"`
 	Notice              error            `yaml:"-"`
+	LastUpdatedAt       time.Time        `yaml:"-"`
+	LastAttemptedAt     time.Time        `yaml:"-"`
 	templateBuffer      bytes.Buffer     `yaml:"-"`
 	cacheDuration       time.Duration    `yaml:"-"`
 	cacheType           cacheType        `yaml:"-"`
@@ -184,6 +186,42 @@ func (w *widgetBase) requiresUpdate(now *time.Time) bool {
 
 func (w *widgetBase) IsWIP() bool {
 	return w.WIP
+}
+
+func (w *widgetBase) HasLastUpdatedAt() bool {
+	return !w.LastUpdatedAt.IsZero()
+}
+
+func (w *widgetBase) LastUpdatedAtISO() string {
+	if w.LastUpdatedAt.IsZero() {
+		return ""
+	}
+	return w.LastUpdatedAt.UTC().Format(time.RFC3339)
+}
+
+func (w *widgetBase) LastUpdatedAtDisplay() string {
+	if w.LastUpdatedAt.IsZero() {
+		return ""
+	}
+	return w.LastUpdatedAt.UTC().Format("2006-01-02 15:04:05 UTC")
+}
+
+func (w *widgetBase) HasLastAttemptedAt() bool {
+	return !w.LastAttemptedAt.IsZero()
+}
+
+func (w *widgetBase) LastAttemptedAtISO() string {
+	if w.LastAttemptedAt.IsZero() {
+		return ""
+	}
+	return w.LastAttemptedAt.UTC().Format(time.RFC3339)
+}
+
+func (w *widgetBase) LastAttemptedAtDisplay() string {
+	if w.LastAttemptedAt.IsZero() {
+		return ""
+	}
+	return w.LastAttemptedAt.UTC().Format("2006-01-02 15:04:05 UTC")
 }
 
 func (w *widgetBase) update(ctx context.Context) {
@@ -304,6 +342,9 @@ func (w *widgetBase) canContinueUpdateAfterHandlingErr(err error) bool {
 	// alternatively have a resource cache and only refetch the failed resources,
 	// then rebuild the widget.
 
+	now := time.Now().UTC()
+	w.LastAttemptedAt = now
+
 	if err != nil {
 		w.scheduleEarlyUpdate()
 
@@ -313,11 +354,13 @@ func (w *widgetBase) canContinueUpdateAfterHandlingErr(err error) bool {
 			return false
 		}
 
+		w.LastUpdatedAt = now
 		w.withError(nil)
 		w.withNotice(err)
 		return true
 	}
 
+	w.LastUpdatedAt = now
 	w.withNotice(nil)
 	w.withError(nil)
 	w.scheduleNextUpdate()
@@ -348,6 +391,7 @@ func (w *widgetBase) scheduleNextUpdate() *widgetBase {
 }
 
 func (w *widgetBase) scheduleEarlyUpdate() *widgetBase {
+	w.LastAttemptedAt = time.Now().UTC()
 	w.updateRetriedTimes++
 
 	if w.updateRetriedTimes > 5 {

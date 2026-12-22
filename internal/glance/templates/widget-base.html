@@ -1,4 +1,4 @@
-<div class="widget widget-type-{{ .GetType }}{{ if .CSSClass }} {{ .CSSClass }}{{ end }}">
+<div class="widget widget-type-{{ .GetType }}{{ if .CSSClass }} {{ .CSSClass }}{{ end }}"{{ if .HasLastUpdatedAt }} data-last-updated="{{ .LastUpdatedAtISO }}"{{ end }}{{ if .HasLastAttemptedAt }} data-last-checked="{{ .LastAttemptedAtISO }}"{{ end }}>
     {{- if not .HideHeader }}
     <div class="widget-header">
         {{- if ne "" .TitleURL }}
@@ -27,7 +27,27 @@
     {{- end }}
     <div class="widget-content{{ if .ContentAvailable }} {{ block "widget-content-classes" . }}{{ end }}{{ end }}">
         {{- if .ContentAvailable }}
+        {{- if .Error }}
+        <div class="widget-status-banner margin-bottom-10" role="status" data-widget-status="error">
+            <p class="size-h5 color-negative break-all">Source unreachable: {{ .Error }}</p>
+            {{- if .HasLastUpdatedAt }}
+            <p class="size-h5 color-subdue" data-widget-timestamp="stale">Showing cached data from <time datetime="{{ .LastUpdatedAtISO }}">{{ .LastUpdatedAtDisplay }}</time>{{ if .HasLastAttemptedAt }} · Last checked: <time datetime="{{ .LastAttemptedAtISO }}">{{ .LastAttemptedAtDisplay }}</time>{{ end }}</p>
+            {{- else if .HasLastAttemptedAt }}
+            <p class="size-h5 color-subdue" data-widget-timestamp="checked">Last checked: <time datetime="{{ .LastAttemptedAtISO }}">{{ .LastAttemptedAtDisplay }}</time></p>
+            {{- end }}
+        </div>
+        {{- else if .Notice }}
+        <div class="widget-status-banner margin-bottom-10" role="status" data-widget-status="notice">
+            <p class="size-h5 color-subdue break-all">Partial data: {{ .Notice }}</p>
+            {{- if .HasLastUpdatedAt }}
+            <p class="size-h5 color-subdue" data-widget-timestamp="updated">Updated: <time datetime="{{ .LastUpdatedAtISO }}">{{ .LastUpdatedAtDisplay }}</time></p>
+            {{- end }}
+        </div>
+        {{- end }}
         {{ block "widget-content" . }}{{ end }}
+        {{- if and (not .Error) (not .Notice) .HasLastUpdatedAt }}
+        <div class="size-h5 color-subdue margin-top-10" data-widget-timestamp="updated">Updated: <time datetime="{{ .LastUpdatedAtISO }}">{{ .LastUpdatedAtDisplay }}</time></div>
+        {{- end }}
         {{- else }}
             <div class="widget-error-header">
                 <div class="color-negative size-h3">ERROR</div>
@@ -36,6 +56,9 @@
                 </svg>
             </div>
             <p class="break-all">{{ if .Error }}{{ .Error }}{{ else }}No error information provided{{ end }}</p>
+            {{- if .HasLastAttemptedAt }}
+            <p class="size-h5 color-subdue margin-top-10" data-widget-timestamp="checked">Last checked: <time datetime="{{ .LastAttemptedAtISO }}">{{ .LastAttemptedAtDisplay }}</time>{{ if .HasLastUpdatedAt }} · Last updated: <time datetime="{{ .LastUpdatedAtISO }}">{{ .LastUpdatedAtDisplay }}</time>{{ else }} · No data retrieved{{ end }}</p>
+            {{- end }}
         {{- end}}
     </div>
 </div>

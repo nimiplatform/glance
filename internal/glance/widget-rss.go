@@ -159,12 +159,18 @@ func (widget *rssWidget) fetchItemsFromFeeds() (rssFeedItemList, error) {
 	}
 
 	failed := 0
+	failedSources := make([]string, 0, len(requests))
 	entries := make(rssFeedItemList, 0, len(feeds)*10)
 	seen := make(map[string]struct{})
 
 	for i := range feeds {
 		if errs[i] != nil {
 			failed++
+			label := requests[i].Title
+			if label == "" {
+				label = requests[i].URL
+			}
+			failedSources = append(failedSources, fmt.Sprintf("%s: %v", label, errs[i]))
 			slog.Error("Failed to get RSS feed", "url", requests[i].URL, "error", errs[i])
 			continue
 		}
@@ -179,11 +185,14 @@ func (widget *rssWidget) fetchItemsFromFeeds() (rssFeedItemList, error) {
 	}
 
 	if failed == len(requests) {
+		if len(failedSources) > 0 {
+			return nil, fmt.Errorf("%w: %s", errNoContent, strings.Join(failedSources, "; "))
+		}
 		return nil, errNoContent
 	}
 
 	if failed > 0 {
-		return entries, fmt.Errorf("%w: missing %d RSS feeds", errPartialContent, failed)
+		return entries, fmt.Errorf("%w: missing %d RSS feeds (%s)", errPartialContent, failed, strings.Join(failedSources, "; "))
 	}
 
 	return entries, nil
@@ -353,6 +362,8 @@ func (widget *rssWidget) fetchItemsFromFeedTask(request rssFeedRequest) ([]rssFe
 
 		if item.PublishedParsed != nil {
 			rssItem.PublishedAt = *item.PublishedParsed
+		} else if item.UpdatedParsed != nil {
+			rssItem.PublishedAt = *item.UpdatedParsed
 		} else {
 			rssItem.PublishedAt = time.Now()
 		}

@@ -63,7 +63,7 @@ export function buildDailyBriefingMessages(
     '- Never invent headlines, prices, forecasts, or tasks not present in the snapshot.',
     '- Group related headlines into 2–4 crisp themes rather than repeating every link verbatim.',
     '- Include a brief "Today at a Glance" line if clock, weather, market movers, or open to-dos are present.',
-    '- If some online widgets failed to load or are offline, summarize what is available without complaining.',
+    '- If some online widgets failed to load, are unreachable, or show stale cached data, state their actual status and timestamp truthfully without inventing missing items.',
     '- Keep formatting clean with short markdown headings and tight bullets (~180–280 words).',
     '',
     'Live Glance Dashboard Snapshot:',
@@ -292,6 +292,11 @@ export async function runGlanceAiStream(
     temperature: options.mode === 'briefing' ? 0.35 : 0.15,
     maxTokens: options.mode === 'briefing' ? 1400 : 2400,
   });
+
+  if (options.signal?.aborted || scope.signal.aborted) {
+    void Promise.resolve(stream.cancel()).catch(() => undefined);
+    return { status: 'canceled', text: '' };
+  }
 
   let accumulated = '';
   let canceled = false;
