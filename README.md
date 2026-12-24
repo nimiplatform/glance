@@ -1,3 +1,9 @@
+> **Independent Nimi adaptation** of [glanceapp/glance](https://github.com/glanceapp/glance)
+>
+> Nimi maintains this unofficial fork. No upstream endorsement is implied. [Report issues with this version to Nimi](https://github.com/nimiplatform/glance/issues).
+>
+> Upstream maintainers are welcome to take over the integration. We honor requests to remove it even when the license allows continued use. [Adaptation policy](https://github.com/nimiplatform/nimi/blob/main/OPEN_SOURCE_ADAPTATIONS.md) · [ecosystem@nimi.ai](mailto:ecosystem@nimi.ai)
+
 <p align="center"><img src="docs/logo.png"></p>
 <h1 align="center">Glance</h1>
 <p align="center">
@@ -354,6 +360,8 @@ Yes, the title of all widgets can be changed by specifying the `title` property 
 <br>
 
 ## Feature requests
+
+For the Nimi edition, [report issues to Nimi](https://github.com/nimiplatform/glance/issues). The following channels are for the original project.
 
 New feature suggestions are always welcome and will be considered, though please keep in mind that some of them may be out of scope for what the project is trying to achieve (or is reasonably capable of). If you have an idea for a new feature and would like to share it, you can do so [here](https://github.com/glanceapp/glance/issues/new?template=feature_request.yml).
 
