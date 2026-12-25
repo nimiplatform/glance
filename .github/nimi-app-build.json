@@ -1,4 +1,4 @@
 {
   "repository": "nimiplatform/glance",
-  "macos_workflow": "nimiplatform/nimi/.github/workflows/nimi-app-macos-build.yml@cb7dd699b3146f980f0a063dc7f27cd3c5c85eda"
+  "macos_workflow": "nimiplatform/nimi/.github/workflows/nimi-app-macos-build.yml@a6c463d1d64a6dd19e4b34ab2f7f8806b5f63106"
 }

@@ -223,7 +223,7 @@ jobs:
     if: needs.policy.outputs.dedicated == 'true'
     permissions:
       contents: read
-    uses: nimiplatform/nimi/.github/workflows/nimi-app-macos-build.yml@cb7dd699b3146f980f0a063dc7f27cd3c5c85eda
+    uses: nimiplatform/nimi/.github/workflows/nimi-app-macos-build.yml@a6c463d1d64a6dd19e4b34ab2f7f8806b5f63106
   build-target:
     needs: policy
     if: needs.policy.outputs.has_hosted == 'true'
