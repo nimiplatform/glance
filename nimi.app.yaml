@@ -9,10 +9,10 @@ access_mode: guest-preview
 locales:
   en:
     display_name: Glance
-    summary: Fast, distraction-free personal life dashboard powered by an embedded single-binary Go server, with on-demand Nimi AI Daily Briefings and a YAML Widget Architect.
+    summary: "Put your calendar, tasks, feeds and bookmarks on one dashboard. Ask for a briefing from what you see or rearrange widgets with a YAML editor."
   zh:
     display_name: Glance 个人仪表盘
-    summary: 轻量高效的个人聚合仪表盘，内置纯 Go 单文件服务引擎，支持按需生成 Nimi AI 每日简报与自然语言 YAML 小组件配置。
+    summary: "把日历、待办、订阅和书签放在同一个仪表盘。可以根据当前页面生成简报，也可以编辑 YAML 调整小组件。"
 app_access:
   - runtime.consume
 ai_slots:
@@ -76,3 +76,86 @@ metadata:
   author: svilenmarkov and Glance contributors; Nimi adaptation contributors
   homepage_url: https://github.com/nimiplatform/glance
   support_url: https://github.com/nimiplatform/glance/issues
+  storefront:
+    schema_version: 2
+    default_locale: en
+    primary_genre: lifestyle
+    secondary_genres: []
+    tag_ids:
+      - local-first
+      - text
+    brand:
+      accent_color: "#D8C38A"
+      surface_tone: dark
+    locales:
+      en:
+        tagline: Check today’s tasks and headlines in one place
+        highlights:
+          - id: focus
+            title: Plan around your day
+            description: Check the date and time in other cities, then tick off tasks as you finish them. Your list stays on this computer.
+            showcase_id: widgets
+          - id: links
+            title: Build a personal start page
+            description: Group bookmarks by topic. Choose which online feeds to load and open links in your regular browser.
+            showcase_id: startpage
+          - id: briefing
+            title: Summarize the page
+            description: Choose Generate Briefing to summarize the dashboard with your selected model. Review any proposed widget changes before saving.
+      zh:
+        tagline: 看今天的安排，也看订阅的新消息
+        highlights:
+          - id: focus
+            title: 安排今天的待办
+            description: 对照日历和世界时钟安排事项，完成一件勾选一件。清单保存在这台电脑上。
+            showcase_id: widgets
+          - id: links
+            title: 整理常用入口
+            description: 按主题归类书签，选择要加载的在线订阅源。点开链接时会使用系统浏览器。
+            showcase_id: startpage
+          - id: briefing
+            title: 按需生成简报
+            description: 选择 Generate Briefing，由所选模型汇总当前仪表盘的内容。也可以先预览小组件配置，再决定是否保存。
+    media:
+      capsule_wide:
+        default: storefront/capsule.png
+        alt:
+          en: Glance wordmark and an arrow pointing out of a gold tile
+          zh: Glance 名称与金色方块中的斜向箭头
+      hero_banner:
+        default: storefront/hero.png
+        alt:
+          en: The Glance arrow surrounded by gold and slate tiles on a dark background
+          zh: 深色背景上，金色与灰紫色方块围绕 Glance 箭头排列
+        focal_point:
+          x: 0.74
+          y: 0.5
+      showcase:
+        - id: widgets
+          kind: poster
+          target_carrier: desktop
+          is_fictional_sample: true
+          default: storefront/widgets.png
+          title:
+            en: Clocks, tasks and dates
+            zh: 世界时钟、待办和日历
+          caption:
+            en: Three examples from the Glance widget guide show how to compare times, track tasks and check a date.
+            zh: Glance 指南中的三个小组件示例，分别展示时差、待办进度和日历。
+          alt:
+            en: Separate examples of a world clock, a task list with two completed items and a February calendar
+            zh: 分别展示世界时钟、已勾选两项的待办清单和二月月历的示例图
+        - id: startpage
+          kind: poster
+          target_carrier: desktop
+          is_fictional_sample: false
+          default: storefront/startpage.png
+          title:
+            en: Keep links within reach
+            zh: 常用链接随手可查
+          caption:
+            en: On the desktop Startpage, search the web, open daily links and reference guides, or jot down a quick task.
+            zh: 在桌面版 Startpage 里搜索网页，打开常用链接或参考指南，也可以随手记下临时待办。
+          alt:
+            en: Glance desktop showing Quick search, Daily and Reference bookmarks and an empty Quick Tasks list
+            zh: Glance 桌面起始页显示搜索框、Daily 和 Reference 两组书签，以及空的 Quick Tasks 清单
